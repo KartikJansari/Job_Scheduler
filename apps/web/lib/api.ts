@@ -118,6 +118,19 @@ export const api = {
       } catch {}
     },
     getGoogleAuthUrl: () => `${API_BASE_URL}/api/auth/google`,
+    getGoogleStatus: async () => {
+      const res = await apiClient.get<{ success: boolean; data: { configured: boolean; callbackUrl: string } }>(
+        '/auth/google/status'
+      );
+      return res.data.data;
+    },
+    saveGoogleConfig: async (clientId: string, clientSecret: string) => {
+      const res = await apiClient.post<{ success: boolean; message: string; data: any }>('/auth/google/config', {
+        clientId,
+        clientSecret,
+      });
+      return res.data;
+    },
   },
 
   emails: {

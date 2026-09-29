@@ -7,6 +7,8 @@ const router = Router();
 router.get('/me', requireAuth, authController.getMe);
 router.get('/google', authController.initiateGoogleAuth);
 router.get('/google/callback', authController.handleGoogleCallback);
+router.get('/google/status', authController.getGoogleStatus);
+router.post('/google/config', authController.saveGoogleConfig);
 router.post('/login', authController.login);
 router.post('/register', authController.register);
 router.post('/logout', authController.logout);

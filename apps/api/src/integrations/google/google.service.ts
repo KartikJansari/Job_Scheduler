@@ -36,6 +36,15 @@ export class GoogleOAuthService {
     return this.getClient() !== null;
   }
 
+  public reconfigure(clientId: string, clientSecret: string): void {
+    const redirectUri = config.GOOGLE_CALLBACK_URL || process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback';
+    this.client = new OAuth2Client({
+      clientId,
+      clientSecret,
+      redirectUri,
+    });
+  }
+
   public getAuthorizationUrl(state?: string): string {
     const client = this.getClient();
     if (!client) {

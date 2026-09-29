@@ -1,4 +1,6 @@
 import { Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { z } from 'zod';
 import { prisma } from '../utils/db.js';
 import { googleOAuthService } from '../integrations/google/google.service.js';
@@ -45,50 +47,8 @@ export class AuthController {
   public async initiateGoogleAuth(req: Request, res: Response): Promise<void> {
     try {
       if (!googleOAuthService.isConfigured()) {
-        logger.info('Google OAuth not configured in .env, resolving Oliver Brown database session');
-
-        let user = await prisma.user.findFirst({
-          where: { email: 'oliver.brown@domain.io' },
-        });
-
-        if (!user) {
-          user = await prisma.user.findFirst();
-        }
-
-        if (!user) {
-          user = await prisma.user.create({
-            data: {
-              email: 'oliver.brown@domain.io',
-              name: 'Oliver Brown',
-              avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=120&auto=format&fit=crop&q=80',
-            },
-          });
-        }
-
-        const senderCount = await prisma.sender.count({
-          where: { userId: user.id },
-        });
-
-        if (senderCount === 0) {
-          await prisma.sender.create({
-            data: {
-              userId: user.id,
-              email: user.email,
-              displayName: user.name,
-              hourlyLimit: 200,
-              enabled: true,
-            },
-          });
-        }
-
-        const token = signToken({
-          userId: user.id,
-          email: user.email,
-          name: user.name,
-          avatarUrl: user.avatarUrl,
-        });
-        setAuthCookie(res, token);
-        res.redirect(`${config.FRONTEND_URL}/dashboard/scheduled?token=${token}&google=1`);
+        logger.warn('Google OAuth requested but GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not configured');
+        res.redirect(`${config.FRONTEND_URL}/login?error=google_credentials_missing`);
         return;
       }
 
@@ -96,27 +56,58 @@ export class AuthController {
       const url = googleOAuthService.getAuthorizationUrl(state);
       res.redirect(url);
     } catch (error: any) {
-      logger.warn('Google OAuth initiation fallback invoked', { error: error.message });
-      try {
-        const user = await prisma.user.findFirst({
-          where: { email: 'oliver.brown@domain.io' },
-        }) || await prisma.user.findFirst();
-
-        if (user) {
-          const token = signToken({
-            userId: user.id,
-            email: user.email,
-            name: user.name,
-            avatarUrl: user.avatarUrl,
-          });
-          setAuthCookie(res, token);
-          res.redirect(`${config.FRONTEND_URL}/dashboard/scheduled?token=${token}&google=1`);
-          return;
-        }
-      } catch (dbErr: any) {
-        logger.error('Failed database fallback during Google Auth', { error: dbErr.message });
-      }
+      logger.error('Google OAuth initiation failed', { error: error.message });
       res.redirect(`${config.FRONTEND_URL}/login?error=google_auth_failed`);
+    }
+  }
+
+  public async getGoogleStatus(req: Request, res: Response): Promise<void> {
+    res.json({
+      success: true,
+      data: {
+        configured: googleOAuthService.isConfigured(),
+        callbackUrl: config.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback',
+      },
+    });
+  }
+
+  public async saveGoogleConfig(req: Request, res: Response): Promise<void> {
+    const { clientId, clientSecret } = req.body;
+    if (!clientId || !clientSecret) {
+      res.status(400).json({ success: false, error: 'Both clientId and clientSecret are required.' });
+      return;
+    }
+
+    try {
+      const cleanClientId = clientId.trim();
+      const cleanClientSecret = clientSecret.trim();
+
+      process.env.GOOGLE_CLIENT_ID = cleanClientId;
+      process.env.GOOGLE_CLIENT_SECRET = cleanClientSecret;
+      (config as any).GOOGLE_CLIENT_ID = cleanClientId;
+      (config as any).GOOGLE_CLIENT_SECRET = cleanClientSecret;
+
+      // Update in apps/api/.env
+      const envPath = path.resolve(process.cwd(), 'apps/api/.env');
+      if (fs.existsSync(envPath)) {
+        let envContent = fs.readFileSync(envPath, 'utf8');
+        envContent = envContent.replace(/GOOGLE_CLIENT_ID=.*/g, `GOOGLE_CLIENT_ID=${cleanClientId}`);
+        envContent = envContent.replace(/GOOGLE_CLIENT_SECRET=.*/g, `GOOGLE_CLIENT_SECRET=${cleanClientSecret}`);
+        fs.writeFileSync(envPath, envContent, 'utf8');
+      }
+
+      googleOAuthService.reconfigure(cleanClientId, cleanClientSecret);
+
+      res.json({
+        success: true,
+        message: 'Google OAuth configured successfully',
+        data: {
+          configured: true,
+          authUrl: `${config.API_URL}/api/auth/google`,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: 'Failed to save Google credentials: ' + err.message });
     }
   }
 

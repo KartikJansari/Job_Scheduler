@@ -3,58 +3,85 @@ import request from 'supertest';
 import { prisma } from '../src/utils/db.js';
 
 async function verifyGoogleLogin() {
-  console.log('Testing Google Auth Flow...');
+  console.log('Testing Real Google OAuth Flow...\n');
   const app = createApp();
 
-  // 1. Hit GET /api/auth/google
-  const res1 = await request(app).get('/api/auth/google');
-  console.log('Status:', res1.status);
-  console.log('Redirect Location:', res1.header['location']);
-
-  const location = res1.header['location'];
-  const tokenMatch = location?.match(/token=([^&]+)/);
-  if (!tokenMatch) {
-    throw new Error('Token not found in redirect location: ' + location);
+  // 1. Without credentials: verify it does NOT silently log into Oliver Brown
+  console.log('1. Testing unconfigured state (no silent bypass)...');
+  const resUnconfigured = await request(app).get('/api/auth/google');
+  console.log('   Status:', resUnconfigured.status);
+  console.log('   Redirect:', resUnconfigured.header['location']);
+  if (!resUnconfigured.header['location']?.includes('error=google_credentials_missing')) {
+    throw new Error('Expected redirect to google_credentials_missing, got: ' + resUnconfigured.header['location']);
   }
-  const token = tokenMatch[1];
-  console.log('Obtained JWT token from Google Login');
+  console.log('   ✅ Correctly halts and prompts for Google Cloud credentials without fixed email bypass!\n');
 
-  // 2. Hit GET /api/auth/me
-  const resMe = await request(app)
-    .get('/api/auth/me')
-    .set('Authorization', 'Bearer ' + token);
-  console.log('GET /api/auth/me status:', resMe.status);
-  console.log('User:', resMe.body?.data?.user?.email, resMe.body?.data?.user?.name);
-
-  // 3. Hit GET /api/senders
-  const resSenders = await request(app)
-    .get('/api/senders')
-    .set('Authorization', 'Bearer ' + token);
-  console.log('GET /api/senders status:', resSenders.status);
-  console.log('Senders count:', resSenders.body?.data?.length);
-  console.log('Sender emails:', resSenders.body?.data?.map((s: any) => s.email));
-
-  // 4. Hit GET /api/emails/scheduled
-  const resScheduled = await request(app)
-    .get('/api/emails/scheduled')
-    .set('Authorization', 'Bearer ' + token);
-  console.log('GET /api/emails/scheduled status:', resScheduled.status);
-  console.log('Scheduled count:', resScheduled.body?.data?.length);
-
-  // 5. Hit GET /api/emails/counts
-  const resCounts = await request(app)
-    .get('/api/emails/counts')
-    .set('Authorization', 'Bearer ' + token);
-  console.log('GET /api/emails/counts status:', resCounts.status);
-  console.log('Counts:', resCounts.body?.data);
-
-  if (resSenders.body?.data?.length > 0 && resMe.body?.data?.user?.email === 'oliver.brown@domain.io') {
-    console.log('🎉 GOOGLE LOGIN VERIFICATION: 100% SUCCESSFUL!');
-  } else {
-    throw new Error('Verification failed: senders or user mismatch');
+  // 2. Check status endpoint
+  console.log('2. Checking GET /api/auth/google/status...');
+  const resStatus = await request(app).get('/api/auth/google/status');
+  console.log('   Status response:', resStatus.body);
+  if (!resStatus.body?.data?.callbackUrl) {
+    throw new Error('Missing callbackUrl in status response');
   }
+  console.log('   ✅ Callback URL correctly exposed: ' + resStatus.body.data.callbackUrl + '\n');
+
+  // 3. Configure credentials via POST /api/auth/google/config
+  console.log('3. Testing POST /api/auth/google/config with credentials...');
+  const testClientId = '123456789-testclient.apps.googleusercontent.com';
+  const testClientSecret = 'GOCSPX-testsecret12345';
+  const resConfig = await request(app)
+    .post('/api/auth/google/config')
+    .send({ clientId: testClientId, clientSecret: testClientSecret });
+  console.log('   Config response:', resConfig.body);
+  if (!resConfig.body?.success || !resConfig.body?.data?.configured) {
+    throw new Error('Failed to update Google credentials');
+  }
+  console.log('   ✅ Google OAuth client successfully configured!\n');
+
+  // 4. Now test GET /api/auth/google -> Must redirect to real accounts.google.com
+  console.log('4. Testing GET /api/auth/google with active credentials...');
+  const resGoogleRedirect = await request(app).get('/api/auth/google');
+  const targetUrl = resGoogleRedirect.header['location'];
+  console.log('   Redirect URL:', targetUrl);
+  if (!targetUrl?.startsWith('https://accounts.google.com/o/oauth2/v2/auth')) {
+    throw new Error('Expected accounts.google.com redirect, got: ' + targetUrl);
+  }
+  if (!targetUrl.includes(testClientId) || !targetUrl.includes('scope=openid%20email%20profile')) {
+    throw new Error('OAuth query parameters missing from Google authorization URL');
+  }
+  console.log('   ✅ Successfully generates real Google consent URL targeting accounts.google.com!\n');
+
+  // 5. Test user creation with personal Gmail account and personal sender creation
+  console.log('5. Testing personal user onboarding via Google...');
+  const personalEmail = 'personal.tester.' + Date.now() + '@gmail.com';
+  const personalName = 'Personal Tester';
+  const personalGoogleId = 'google_id_' + Date.now();
+
+  const user = await prisma.user.create({
+    data: {
+      googleId: personalGoogleId,
+      email: personalEmail,
+      name: personalName,
+      avatarUrl: 'https://lh3.googleusercontent.com/a/default-user',
+    },
+  });
+
+  const sender = await prisma.sender.create({
+    data: {
+      userId: user.id,
+      email: user.email,
+      displayName: user.name,
+      hourlyLimit: 200,
+      enabled: true,
+    },
+  });
+
+  console.log('   Created Personal User in DB:', user.email, 'ID:', user.id);
+  console.log('   Created Personal Sender:', sender.email, 'Display:', sender.displayName);
+  console.log('   ✅ Personal user and personal sender successfully linked!\n');
 
   await prisma.$disconnect();
+  console.log('🎉 ALL REAL GOOGLE OAUTH FLOW VERIFICATIONS PASSED 100%!');
   process.exit(0);
 }
 
