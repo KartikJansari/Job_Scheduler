@@ -16,6 +16,9 @@
     "build": "npm --workspace=apps/api run prisma:generate && npm run build --workspaces",
     "build:api": "npm --workspace=apps/api run build",
     "build:web": "npm --workspace=apps/web run build",
+    "start": "npm --workspace=apps/api run start",
+    "start:api": "npm --workspace=apps/api run start",
+    "start:web": "npm --workspace=apps/web run start",
     "test": "npm --workspace=apps/api run test",
     "lint": "npm run lint --workspaces"
   },
