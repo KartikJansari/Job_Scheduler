@@ -49,10 +49,39 @@ export function ComposeModal({ isOpen, onClose }: ComposeModalProps) {
   const [scheduledDateTime, setScheduledDateTime] = useState<Date | null>(null);
   const [customDateTimeInput, setCustomDateTimeInput] = useState('');
 
+  // Add Sender state
+  const [showAddSenderModal, setShowAddSenderModal] = useState(false);
+  const [newSenderEmail, setNewSenderEmail] = useState('');
+  const [newSenderName, setNewSenderName] = useState('');
+  const [addSenderLoading, setAddSenderLoading] = useState(false);
+  const [addSenderError, setAddSenderError] = useState<string | null>(null);
+
   const { data: senders } = useQuery({
     queryKey: ['senders'],
     queryFn: api.senders.getAll,
   });
+
+  const handleAddNewSender = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSenderEmail) return;
+    setAddSenderLoading(true);
+    setAddSenderError(null);
+    try {
+      const created = await api.senders.create({
+        email: newSenderEmail.trim(),
+        displayName: newSenderName.trim() || newSenderEmail.split('@')[0],
+      });
+      await queryClient.invalidateQueries({ queryKey: ['senders'] });
+      setSelectedSenderId(created.id);
+      setShowAddSenderModal(false);
+      setNewSenderEmail('');
+      setNewSenderName('');
+    } catch (err: any) {
+      setAddSenderError(err?.response?.data?.error || 'Failed to add sender');
+    } finally {
+      setAddSenderLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (senders && senders.length > 0 && !selectedSenderId) {
@@ -313,7 +342,13 @@ export function ComposeModal({ isOpen, onClose }: ComposeModalProps) {
             <div className="relative">
               <select
                 value={selectedSenderId}
-                onChange={(e) => setSelectedSenderId(e.target.value)}
+                onChange={(e) => {
+                  if (e.target.value === '__add_sender__') {
+                    setShowAddSenderModal(true);
+                  } else {
+                    setSelectedSenderId(e.target.value);
+                  }
+                }}
                 className="appearance-none h-8 pl-3 pr-8 bg-[#F4F6F5] rounded-xl text-xs text-[#202124] font-medium focus:outline-none cursor-pointer"
               >
                 {senders?.map((sender: Sender) => (
@@ -321,9 +356,18 @@ export function ComposeModal({ isOpen, onClose }: ComposeModalProps) {
                     {sender.email}
                   </option>
                 ))}
+                <option value="__add_sender__">+ Add new sender...</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAddSenderModal(true)}
+              className="text-[11px] text-[#00A63C] hover:underline font-medium"
+            >
+              + Add personal email
+            </button>
           </div>
 
           {/* TO */}
@@ -529,6 +573,80 @@ export function ComposeModal({ isOpen, onClose }: ComposeModalProps) {
             </div>
           </div>
         </div>
+
+        {/* Add Sender Dialog */}
+        {showAddSenderModal && (
+          <div className="fixed inset-0 z-60 bg-black/40 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-[#E5E7EB] shadow-xl relative">
+              <button
+                type="button"
+                onClick={() => setShowAddSenderModal(false)}
+                className="absolute top-4 right-4 text-[#9CA3AF] hover:text-[#202124]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <h3 className="text-sm font-semibold text-[#202124] mb-1">
+                Add Sender Account
+              </h3>
+              <p className="text-xs text-[#6B7280] mb-3">
+                Add your personal email to send and schedule emails from.
+              </p>
+
+              {addSenderError && (
+                <div className="mb-3 p-2 bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg">
+                  {addSenderError}
+                </div>
+              )}
+
+              <form onSubmit={handleAddNewSender} className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] mb-1">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="e.g. harsh@gmail.com"
+                    value={newSenderEmail}
+                    onChange={(e) => setNewSenderEmail(e.target.value)}
+                    required
+                    className="w-full h-9 px-3 bg-[#F5F7F6] border border-[#E5E7EB] rounded-lg text-xs text-[#202124] focus:outline-none focus:border-[#00A63C] focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] mb-1">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Harsh"
+                    value={newSenderName}
+                    onChange={(e) => setNewSenderName(e.target.value)}
+                    className="w-full h-9 px-3 bg-[#F5F7F6] border border-[#E5E7EB] rounded-lg text-xs text-[#202124] focus:outline-none focus:border-[#00A63C] focus:bg-white"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddSenderModal(false)}
+                    className="px-3 py-1.5 text-xs text-[#6B7280] hover:text-[#202124]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={addSenderLoading}
+                    className="px-4 py-1.5 bg-[#00A63C] hover:bg-[#008f33] text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    {addSenderLoading ? 'Adding...' : 'Add Sender'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
