@@ -138,7 +138,7 @@ export class ElasticsearchService {
       });
 
       return response.hits.hits
-        .map((hit) => hit._source)
+        .map((hit: any) => hit._source)
         .filter((doc): doc is EmailDocument => Boolean(doc));
     } catch (error) {
       logger.warn('Elasticsearch search error, falling back to database', { error: String(error) });
@@ -163,15 +163,15 @@ export class ElasticsearchService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return emails.map((e) => ({
+    return emails.map((e: any) => ({
       id: e.id,
       recipient: e.recipient,
-      sender: e.sender.email,
+      sender: e.sender?.email || '',
       subject: e.subject,
       body: e.body,
       status: e.status,
-      scheduledAt: e.scheduledAt.toISOString(),
-      sentAt: e.sentAt ? e.sentAt.toISOString() : null,
+      scheduledAt: e.scheduledAt instanceof Date ? e.scheduledAt.toISOString() : String(e.scheduledAt),
+      sentAt: e.sentAt ? (e.sentAt instanceof Date ? e.sentAt.toISOString() : String(e.sentAt)) : null,
       campaignId: e.campaignId,
       userId: e.userId,
       previewUrl: e.previewUrl,

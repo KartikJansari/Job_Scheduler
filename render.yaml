@@ -5,8 +5,8 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm install && npx --workspace=@reachinbox/api prisma generate && npm run build:api
-    startCommand: npx --workspace=@reachinbox/api prisma migrate deploy && npm run start --workspace=@reachinbox/api
+    buildCommand: npm install && npx prisma generate --schema=apps/api/prisma/schema.prisma && npm run build:api
+    startCommand: npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma && npm run start --workspace=@reachinbox/api
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
