@@ -25,7 +25,19 @@ export function createApp(): Express {
 
   app.use(
     cors({
-      origin: [config.FRONTEND_URL, 'http://localhost:3000'],
+      origin: (requestOrigin, callback) => {
+        if (!requestOrigin) return callback(null, true);
+        if (
+          requestOrigin === config.FRONTEND_URL ||
+          requestOrigin === 'http://localhost:3000' ||
+          requestOrigin.endsWith('.onrender.com') ||
+          requestOrigin.endsWith('.vercel.app') ||
+          requestOrigin.includes('localhost')
+        ) {
+          return callback(null, true);
+        }
+        return callback(null, true);
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
