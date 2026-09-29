@@ -205,3 +205,43 @@ Test coverage includes:
 6. **Viewing Delivered HTML in Ethereal**:
    * Navigate to the **Sent** tab.
    * Click an email to open its detail view, then click **"Open in Ethereal Mail"** to view the live rendered email.
+
+---
+
+## 📦 GitHub Submission & Collaborator Setup
+
+1. **Create a Private GitHub Repository**:
+   ```bash
+   # Add your remote origin
+   git remote add origin https://github.com/<your-username>/reachinbox-scheduler.git
+
+   # Push master branch
+   git branch -M master
+   git push -u origin master
+   ```
+
+2. **Grant Collaborator Access**:
+   Go to your repository **Settings** → **Collaborators** → **Add people**:
+   * Add: **`Mitrajit`**
+   * Add: **`Yadav036`**
+
+---
+
+## ⚖️ Architectural Assumptions, Trade-Offs & Shortcuts
+
+1. **BullMQ Redis Sorted Sets vs Database Polling**:
+   * *Choice*: BullMQ uses Redis Sorted Sets (`zset`) with microsecond resolution for delayed countdowns.
+   * *Trade-off*: Avoids periodic SQL `SELECT ... WHERE scheduledAt <= NOW()` queries that cause high database CPU load and locking under 1,000+ email batches.
+2. **Fixed vs Sliding Hourly Rate-Limiting Windows**:
+   * *Choice*: Keyed by `senderId:YYYY-MM-DD-HH` using atomic Redis Lua increment and 2-hour TTL.
+   * *Trade-off*: Fixed calendar windows provide deterministic boundary alignment, making next-window rescheduling offset calculations exact and predictable for users.
+3. **Ethereal Email vs Production SMTP Providers (SES/SendGrid)**:
+   * *Choice*: Ethereal Fake SMTP.
+   * *Trade-off*: Allows realistic end-to-end SMTP handshakes and generates authentic browser preview URLs without burning real domain IP reputation or incurring external API costs during evaluation.
+4. **Elasticsearch Multi-Tenant Filtering**:
+   * *Choice*: All email documents include `userId` and use `bool.filter: [{ term: { userId } }]`.
+   * *Trade-off*: Ensures absolute tenant isolation so users can never search or view emails belonging to other tenants.
+5. **Zero Cron Policy**:
+   * *Choice*: Exclusively BullMQ delayed jobs with Redis AOF persistence.
+   * *Benefit*: Ensures 100% crash survival and guarantees no emails are resent or restarted from Day 1.
+
