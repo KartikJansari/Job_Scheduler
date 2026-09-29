@@ -12,7 +12,17 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((reqConfig) => {
   if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('reachinbox_token');
+    let token = localStorage.getItem('reachinbox_token');
+    if (!token) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlToken = params.get('token');
+        if (urlToken) {
+          token = urlToken;
+          localStorage.setItem('reachinbox_token', urlToken);
+        }
+      } catch {}
+    }
     if (token && reqConfig.headers) {
       reqConfig.headers.Authorization = `Bearer ${token}`;
     }

@@ -17,15 +17,28 @@ declare global {
   }
 }
 
-export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const token = req.cookies?.reachinbox_token || req.headers.authorization?.replace(/^Bearer\s+/i, '');
-
-  const defaultUser: AuthenticatedUser = {
+async function resolveFallbackUser(): Promise<AuthenticatedUser> {
+  try {
+    const user = await prisma.user.findFirst({
+      where: { email: 'oliver.brown@domain.io' },
+      select: { id: true, email: true, name: true, avatarUrl: true },
+    });
+    if (user) return user;
+    const firstUser = await prisma.user.findFirst({
+      select: { id: true, email: true, name: true, avatarUrl: true },
+    });
+    if (firstUser) return firstUser;
+  } catch {}
+  return {
     id: 'user-oliver-brown',
     email: 'oliver.brown@domain.io',
     name: 'Oliver Brown',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
   };
+}
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const token = req.cookies?.reachinbox_token || req.headers.authorization?.replace(/^Bearer\s+/i, '');
 
   if (!token) {
     if (process.env.NODE_ENV === 'test') {
@@ -35,8 +48,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
       return;
     }
-    // In dev / direct browser mode, assign default demo user
-    req.user = defaultUser;
+    // In dev / direct browser mode, assign real user from DB
+    req.user = await resolveFallbackUser();
     next();
     return;
   }
@@ -50,30 +63,39 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
       return;
     }
-    req.user = defaultUser;
+    req.user = await resolveFallbackUser();
     next();
     return;
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, email: true, name: true, avatarUrl: true },
-    });
+    let user = null;
+    if (payload.userId) {
+      user = await prisma.user.findUnique({
+        where: { id: payload.userId },
+        select: { id: true, email: true, name: true, avatarUrl: true },
+      });
+    }
 
-    req.user = user || {
-      id: payload.userId || defaultUser.id,
-      email: payload.email || defaultUser.email,
-      name: payload.name || defaultUser.name,
-      avatarUrl: payload.avatarUrl !== undefined ? payload.avatarUrl : defaultUser.avatarUrl,
-    };
+    if (!user && payload.email) {
+      user = await prisma.user.findUnique({
+        where: { email: payload.email },
+        select: { id: true, email: true, name: true, avatarUrl: true },
+      });
+    }
+
+    if (!user) {
+      user = await resolveFallbackUser();
+    }
+
+    req.user = user;
     next();
   } catch {
     req.user = {
-      id: payload.userId || defaultUser.id,
-      email: payload.email || defaultUser.email,
-      name: payload.name || defaultUser.name,
-      avatarUrl: payload.avatarUrl !== undefined ? payload.avatarUrl : defaultUser.avatarUrl,
+      id: payload.userId || 'usr_default',
+      email: payload.email || 'oliver.brown@domain.io',
+      name: payload.name || 'Oliver Brown',
+      avatarUrl: payload.avatarUrl !== undefined ? payload.avatarUrl : null,
     };
     next();
   }

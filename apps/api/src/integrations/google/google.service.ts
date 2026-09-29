@@ -12,33 +12,39 @@ export interface GoogleUserProfile {
 export class GoogleOAuthService {
   private client: OAuth2Client | null = null;
 
-  constructor() {
-    if (config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET) {
+  private getClient(): OAuth2Client | null {
+    const clientId = config.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '';
+    const clientSecret = config.GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '';
+    const redirectUri = config.GOOGLE_CALLBACK_URL || process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback';
+
+    if (!clientId || !clientSecret || clientId.includes('your-google-client-id') || clientSecret.includes('your-google-client-secret')) {
+      return null;
+    }
+
+    if (!this.client) {
       this.client = new OAuth2Client({
-        clientId: config.GOOGLE_CLIENT_ID,
-        clientSecret: config.GOOGLE_CLIENT_SECRET,
-        redirectUri: config.GOOGLE_CALLBACK_URL,
+        clientId,
+        clientSecret,
+        redirectUri,
       });
     }
+
+    return this.client;
   }
 
   public isConfigured(): boolean {
-    return Boolean(
-      config.GOOGLE_CLIENT_ID &&
-      config.GOOGLE_CLIENT_SECRET &&
-      !config.GOOGLE_CLIENT_ID.includes('your-google-client-id') &&
-      !config.GOOGLE_CLIENT_SECRET.includes('your-google-client-secret')
-    );
+    return this.getClient() !== null;
   }
 
   public getAuthorizationUrl(state?: string): string {
-    if (!this.client) {
+    const client = this.getClient();
+    if (!client) {
       throw new Error(
         'Google OAuth is not configured. Please supply GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env'
       );
     }
 
-    return this.client.generateAuthUrl({
+    return client.generateAuthUrl({
       access_type: 'offline',
       scope: ['openid', 'email', 'profile'],
       prompt: 'consent',
@@ -47,21 +53,22 @@ export class GoogleOAuthService {
   }
 
   public async getProfileFromCode(code: string): Promise<GoogleUserProfile> {
-    if (!this.client) {
+    const client = this.getClient();
+    if (!client) {
       throw new Error('Google OAuth client not configured');
     }
 
     try {
-      const { tokens } = await this.client.getToken(code);
-      this.client.setCredentials(tokens);
+      const { tokens } = await client.getToken(code);
+      client.setCredentials(tokens);
 
       if (!tokens.id_token) {
         throw new Error('Missing ID token from Google OAuth response');
       }
 
-      const ticket = await this.client.verifyIdToken({
+      const ticket = await client.verifyIdToken({
         idToken: tokens.id_token,
-        audience: config.GOOGLE_CLIENT_ID,
+        audience: config.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID,
       });
 
       const payload = ticket.getPayload();

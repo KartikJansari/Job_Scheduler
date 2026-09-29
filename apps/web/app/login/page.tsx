@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -46,6 +47,7 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = () => {
+    setGoogleLoading(true);
     window.location.href = api.auth.getGoogleAuthUrl();
   };
 
@@ -68,7 +70,8 @@ export default function LoginPage() {
         <button
           type="button"
           onClick={handleGoogleLogin}
-          className="w-full h-11 bg-[#E5F7ED] hover:bg-[#d8f2e2] text-[#202124] font-medium text-sm rounded-lg flex items-center justify-center gap-3 transition-colors duration-150 border border-transparent"
+          disabled={googleLoading || loading}
+          className="w-full h-11 bg-[#E5F7ED] hover:bg-[#d8f2e2] text-[#202124] font-medium text-sm rounded-lg flex items-center justify-center gap-3 transition-colors duration-150 border border-transparent disabled:opacity-60"
         >
           {/* Google G logo */}
           <svg className="w-4 h-4" viewBox="0 0 24 24">
