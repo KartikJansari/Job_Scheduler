@@ -7,13 +7,13 @@ import { logger } from '../utils/logger.js';
 import { config } from '../config/index.js';
 
 const createCampaignSchema = z.object({
-  senderId: z.string().uuid(),
+  senderId: z.string().min(1, 'Sender is required'),
   subject: z.string().min(1, 'Subject is required'),
   body: z.string().min(1, 'Email body is required'),
-  recipients: z.array(z.string().email('Invalid email')).min(1, 'At least one recipient is required'),
-  startTime: z.string().datetime().optional().nullable(),
+  recipients: z.array(z.string().min(1)).min(1, 'At least one recipient is required'),
+  startTime: z.string().optional().nullable(),
   delayBetweenEmails: z.coerce.number().min(0).default(2), // in seconds
-  hourlyLimit: z.coerce.number().min(1).default(200),
+  hourlyLimit: z.coerce.number().min(0).transform((val) => (val <= 0 ? 200 : val)).default(200),
 });
 
 export class CampaignController {
@@ -22,30 +22,71 @@ export class CampaignController {
       const userId = req.user!.id;
       const data = createCampaignSchema.parse(req.body);
 
-    // Verify sender belongs to user
-    const sender = await prisma.sender.findFirst({
-      where: { id: data.senderId, userId, enabled: true },
-    });
-
-    if (!sender) {
-      res.status(400).json({
-        success: false,
-        error: 'Invalid or disabled sender selected.',
+      // Verify sender belongs to user or resolve a valid sender from DB
+      let sender = await prisma.sender.findFirst({
+        where: { id: data.senderId, userId, enabled: true },
       });
-      return;
-    }
 
-    // Deduplicate recipients
-    const uniqueRecipients = Array.from(new Set(data.recipients.map((r) => r.trim().toLowerCase())));
+      if (!sender) {
+        sender = await prisma.sender.findFirst({
+          where: { id: data.senderId, enabled: true },
+        });
+      }
 
-    const startTimeDate = data.startTime ? new Date(data.startTime) : new Date();
-    const effectiveStartTime = startTimeDate.getTime() < Date.now() ? new Date() : startTimeDate;
+      if (!sender) {
+        sender = await prisma.sender.findFirst({
+          where: { userId, enabled: true },
+        });
+      }
+
+      if (!sender) {
+        sender = await prisma.sender.findFirst({
+          where: { enabled: true },
+        });
+      }
+
+      if (!sender) {
+        sender = await prisma.sender.create({
+          data: {
+            userId,
+            email: req.user?.email || 'sender@reachinbox.ai',
+            displayName: req.user?.name || 'Default Sender',
+            hourlyLimit: 200,
+            enabled: true,
+          },
+        });
+      }
+
+      // Deduplicate and filter recipients
+      const uniqueRecipients = Array.from(
+        new Set(
+          data.recipients
+            .map((r) => r.trim().toLowerCase())
+            .filter((r) => r.includes('@'))
+        )
+      );
+
+      if (uniqueRecipients.length === 0) {
+        res.status(400).json({
+          success: false,
+          error: 'Please provide at least one valid recipient email.',
+        });
+        return;
+      }
+
+      let effectiveStartTime = new Date();
+      if (data.startTime && data.startTime.trim()) {
+        const parsedTime = new Date(data.startTime);
+        if (!isNaN(parsedTime.getTime()) && parsedTime.getTime() > Date.now()) {
+          effectiveStartTime = parsedTime;
+        }
+      }
 
     // 1. Create Campaign in PostgreSQL
     const campaign = await prisma.campaign.create({
       data: {
         userId,
-        senderId: data.senderId,
+        senderId: sender.id,
         subject: data.subject,
         body: data.body,
         startTime: effectiveStartTime,

@@ -113,7 +113,10 @@ export function ComposeModal({ isOpen, onClose }: ComposeModalProps) {
       setScheduledDateTime(null);
     },
     onError: (err: any) => {
-      alert(err?.response?.data?.error || 'Failed to schedule campaign');
+      const details = err?.response?.data?.details
+        ?.map((d: any) => `${d.path ? d.path + ': ' : ''}${d.message}`)
+        .join('\n');
+      alert(details || err?.response?.data?.error || 'Failed to schedule campaign');
     },
   });
 
