@@ -335,6 +335,79 @@ export class AuthController {
     }
   }
 
+  public async quickLogin(req: Request, res: Response): Promise<void> {
+    const { email, name } = z.object({
+      email: z.string().email('Please enter a valid email address'),
+      name: z.string().optional(),
+    }).parse(req.body);
+
+    const cleanEmail = email.trim().toLowerCase();
+    const displayName = name?.trim() || cleanEmail.split('@')[0];
+
+    let user;
+    try {
+      user = await prisma.user.findFirst({
+        where: { email: cleanEmail },
+      });
+
+      if (!user) {
+        user = await prisma.user.create({
+          data: {
+            email: cleanEmail,
+            name: displayName,
+          },
+        });
+      }
+
+      // Ensure default sender exists for this user
+      const senderCount = await prisma.sender.count({
+        where: { userId: user.id },
+      });
+
+      if (senderCount === 0) {
+        await prisma.sender.create({
+          data: {
+            userId: user.id,
+            email: cleanEmail,
+            displayName,
+            hourlyLimit: 200,
+            enabled: true,
+          },
+        });
+      }
+    } catch (dbErr: any) {
+      logger.warn('Database error during quickLogin, using fallback', { error: dbErr?.message });
+      const userId = 'usr_' + Buffer.from(cleanEmail).toString('hex').substring(0, 16);
+      user = {
+        id: userId,
+        email: cleanEmail,
+        name: displayName,
+        avatarUrl: null,
+      } as any;
+    }
+
+    const token = signToken({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+    });
+    setAuthCookie(res, token);
+
+    res.json({
+      success: true,
+      data: {
+        token,
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          avatarUrl: user.avatarUrl,
+        },
+      },
+    });
+  }
+
   public async logout(req: Request, res: Response): Promise<void> {
     res.clearCookie('reachinbox_token', { path: '/' });
     res.json({

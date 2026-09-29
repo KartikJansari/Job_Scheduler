@@ -109,6 +109,16 @@ export const api = {
       }
       return res.data.data;
     },
+    quickLogin: async (email: string, name?: string) => {
+      const res = await apiClient.post<{ success: boolean; data: { user: User; token: string } }>('/auth/quick-login', {
+        email,
+        name,
+      });
+      if (typeof window !== 'undefined' && res.data.data?.token) {
+        localStorage.setItem('reachinbox_token', res.data.data.token);
+      }
+      return res.data.data;
+    },
     logout: async () => {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('reachinbox_token');

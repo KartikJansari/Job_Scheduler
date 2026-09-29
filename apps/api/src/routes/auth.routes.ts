@@ -11,6 +11,7 @@ router.get('/google/status', authController.getGoogleStatus);
 router.post('/google/config', authController.saveGoogleConfig);
 router.post('/login', authController.login);
 router.post('/register', authController.register);
+router.post('/quick-login', authController.quickLogin);
 router.post('/logout', authController.logout);
 
 export default router;
