@@ -1,0 +1,25 @@
+{
+  "name": "reachinbox-email-scheduler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-Grade Distributed Email Job Scheduler with BullMQ, Redis, PostgreSQL, Elasticsearch, Ethereal SMTP, Google & Slack OAuth",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n \"REDIS,API,WEB\" -c \"magenta,blue,green\" \"npm run redis\" \"npm run dev:api\" \"npm run dev:web\"",
+    "redis": "bin\\redis\\redis-server.exe --port 6379",
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm run build --workspaces",
+    "build:api": "npm --workspace=apps/api run build",
+    "build:web": "npm --workspace=apps/web run build",
+    "test": "npm --workspace=apps/api run test",
+    "lint": "npm run lint --workspaces"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5",
+    "typescript": "^5.7.3"
+  }
+}
