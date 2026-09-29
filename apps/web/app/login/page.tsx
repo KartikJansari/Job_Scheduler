@@ -272,46 +272,6 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* Option A: Quick 1-Click Personal Login (No Google API keys needed) */}
-            <div className="mb-4 p-3.5 bg-[#E5F7ED]/70 border border-[#A7F3D0] rounded-xl">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold text-[#065F46]">
-                  ⚡ 1-Click Login with Personal Email
-                </span>
-                <span className="text-[10px] bg-[#00A63C] text-white px-2 py-0.5 rounded-full font-medium">
-                  Instant
-                </span>
-              </div>
-              <p className="text-[11px] text-[#047857] mb-2.5 leading-tight">
-                No Google Cloud credentials needed. Enter your email (e.g. harsh@gmail.com) to access your dashboard immediately:
-              </p>
-              <form onSubmit={handleQuickPersonalLogin} className="flex gap-2">
-                <input
-                  type="email"
-                  placeholder="e.g. harsh@gmail.com"
-                  value={personalEmail}
-                  onChange={(e) => setPersonalEmail(e.target.value)}
-                  className="flex-1 h-9 px-3 bg-white border border-[#A7F3D0] rounded-lg text-xs text-[#202124] focus:outline-none focus:border-[#00A63C]"
-                />
-                <button
-                  type="submit"
-                  disabled={personalLoading}
-                  className="px-3.5 h-9 bg-[#00A63C] hover:bg-[#008f33] text-white text-xs font-medium rounded-lg shrink-0 transition-colors disabled:opacity-60"
-                >
-                  {personalLoading ? 'Logging in...' : 'Sign In Now'}
-                </button>
-              </form>
-            </div>
-
-            <div className="relative my-4 text-center">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-[#E5E7EB]"></div>
-              </div>
-              <span className="relative bg-white px-2 text-[10px] uppercase font-semibold text-[#9CA3AF]">
-                Or Configure Real Google OAuth API Keys
-              </span>
-            </div>
-
             {/* Step 1: Callback URI instruction */}
             <div className="mb-4 p-3 bg-[#F9FAFB] border border-[#E5E7EB] rounded-lg">
               <span className="text-[11px] font-semibold text-[#374151] block mb-1">
