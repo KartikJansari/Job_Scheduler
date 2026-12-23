@@ -1043,6 +1043,36 @@ const authErrorMessages: Record<string, string> = {
   google_callback_error: "Sign-in failed on the server (check that PostgreSQL is running and migrations are applied)."
 };
 
+function PrivacyPolicy() {
+  return (
+    <main className="login-page">
+      <section className="login-card" style={{ width: "min(680px, 100%)" }}>
+        <div className="brand">mailflow<span>.</span></div>
+        <p className="eyebrow">PRIVACY POLICY</p>
+        <h1 style={{ fontSize: "28px" }}>Your data &amp; permissions</h1>
+        <p>
+          <strong>mailflow.</strong> is a personal email scheduling app. When you sign in with Google, we request your
+          basic profile (name, email address, and avatar) solely to create your workspace and authenticate your session.
+        </p>
+        <p>
+          With your consent, the app also requests the <code>gmail.send</code> permission solely to send emails and
+          attachments that you explicitly compose and schedule. We never read, search, or modify your inbox.
+        </p>
+        <p>
+          OAuth tokens are encrypted at rest in our database. You can revoke access at any time from your Google
+          Account security settings, and you can cancel/delete scheduled emails before delivery directly in the app.
+        </p>
+        <p style={{ fontSize: "12px", color: "#718077" }}>
+          Contact: <a href="mailto:kartikjansari08@gmail.com">kartikjansari08@gmail.com</a>
+        </p>
+        <a className="google-login" href="/" style={{ marginTop: "20px" }}>
+          ← Back to mailflow
+        </a>
+      </section>
+    </main>
+  );
+}
+
 export function App() {
   const [view, setView] = useState<View>("scheduled");
   const [current, setCurrent] = useState<CurrentUser | null | undefined>(undefined);
@@ -1069,6 +1099,7 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  if (window.location.pathname === "/privacy") return <PrivacyPolicy />;
   if (current === undefined) return <div className="auth-state">Checking your secure session…</div>;
   if (!current) {
     return (
@@ -1088,7 +1119,10 @@ export function App() {
           <a className="google-login" href={`${API_URL}/auth/google`}>
             G <span>Continue with Google</span>
           </a>
-          <small>Google is used only to create your secure workspace.</small>
+          <small>
+            Google is used only to create your secure workspace. ·{" "}
+            <a href="/privacy" style={{ color: "#078b49" }}>Privacy Policy</a>
+          </small>
         </section>
       </main>
     );
