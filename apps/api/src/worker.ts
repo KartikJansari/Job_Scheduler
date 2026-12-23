@@ -5,6 +5,7 @@ import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { EMAIL_QUEUE, type DeliveryJob } from "./queue.js";
 import { resolveAttachmentPath } from "./attachments.js";
+import { hasGmailSendConnection, sendViaGmailApi } from "./gmail.js";
 import { claimRateLimitNotification, reserveHourlySlot } from "./rate-limit.js";
 import { indexDelivery } from "./search.js";
 import { notifyRateLimit } from "./slack.js";
@@ -18,6 +19,9 @@ async function getTransport() {
           host: config.smtp.host,
           port: config.smtp.port,
           secure: config.smtp.port === 465,
+          connectionTimeout: 15_000,
+          greetingTimeout: 15_000,
+          socketTimeout: 20_000,
           auth: { user: config.smtp.user, pass: config.smtp.pass }
         });
       }
@@ -69,17 +73,26 @@ export const emailWorker = new Worker<DeliveryJob>(EMAIL_QUEUE, async (job, toke
       path: resolveAttachmentPath(file.storageKey),
       contentType: file.contentType || "application/octet-stream"
     }));
-    const info = await (await getTransport()).sendMail({
+    const payload = {
       from: `${delivery.sender.displayName} <${delivery.sender.email}>`,
       to: delivery.recipientEmail,
       subject: delivery.campaign.subject,
       html: toHtmlBody(delivery.campaign.body),
       text: delivery.campaign.body.replace(/<[^>]*>/g, ""),
       ...(mailAttachments.length ? { attachments: mailAttachments } : {})
-    });
-    const preview = nodemailer.getTestMessageUrl(info) || undefined;
+    };
+    let messageId = "";
+    let preview: string | undefined;
+    if (await hasGmailSendConnection(delivery.campaign.userId)) {
+      const gmailResult = await sendViaGmailApi(delivery.campaign.userId, payload);
+      messageId = gmailResult.messageId;
+    } else {
+      const info = await (await getTransport()).sendMail(payload);
+      messageId = info.messageId;
+      preview = nodemailer.getTestMessageUrl(info) || undefined;
+    }
     const sent = await prisma.emailDelivery.update({ where: { id: delivery.id }, data: { status: DeliveryStatus.SENT, sentAt: new Date(), etherealPreviewUrl: preview, errorMessage: null }, include: { campaign: { select: { subject: true } }, sender: { select: { email: true } } } });
-    await prisma.deliveryEvent.create({ data: { deliveryId: delivery.id, type: "sent", message: info.messageId } });
+    await prisma.deliveryEvent.create({ data: { deliveryId: delivery.id, type: "sent", message: messageId } });
     void indexDelivery(sent).catch((error) => console.error("Could not index sent delivery", error));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown mail failure";

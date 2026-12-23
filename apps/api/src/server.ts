@@ -6,7 +6,7 @@ import { DeliveryStatus, OAuthProvider, Prisma } from "@prisma/client";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { enqueueDelivery, emailQueue } from "./queue.js";
-import { createSession, destroySession, encrypt, oauthState, requireUser, type AuthenticatedRequest, verifyOauthState } from "./auth.js";
+import { createSession, decrypt, destroySession, encrypt, oauthState, requireUser, type AuthenticatedRequest, verifyOauthState } from "./auth.js";
 import { consumeAuthHandoff, storeAuthHandoff } from "./rate-limit.js";
 import {
   MAX_ATTACHMENT_BYTES,
@@ -48,7 +48,15 @@ app.get("/auth/google", (req, res) => {
     if (req.accepts("html", "json") === "json") return res.status(503).json({ message: "Google OAuth is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in apps/api/.env." });
     return redirectAuthError(res, "google_not_configured");
   }
-  const query = new URLSearchParams({ client_id: config.google.clientId, redirect_uri: config.google.callbackUrl, response_type: "code", scope: "openid email profile", state: oauthState("google"), access_type: "offline", prompt: "select_account" });
+  const query = new URLSearchParams({
+    client_id: config.google.clientId,
+    redirect_uri: config.google.callbackUrl,
+    response_type: "code",
+    scope: "openid email profile https://www.googleapis.com/auth/gmail.send",
+    state: oauthState("google"),
+    access_type: "offline",
+    prompt: "consent select_account"
+  });
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${query}`);
 });
 app.get("/auth/google/callback", async (req, res) => {
@@ -58,7 +66,7 @@ app.get("/auth/google/callback", async (req, res) => {
     const code = typeof req.query.code === "string" ? req.query.code : undefined;
     if (!state || !code || !config.google.clientId || !config.google.clientSecret || !config.google.callbackUrl) return redirectAuthError(res, "google_state_invalid");
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: config.google.clientId, client_secret: config.google.clientSecret, redirect_uri: config.google.callbackUrl, grant_type: "authorization_code" }) });
-    const token = await tokenResponse.json() as { access_token?: string };
+    const token = await tokenResponse.json() as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string };
     if (!tokenResponse.ok || !token.access_token) {
       console.error("Google token exchange failed", tokenResponse.status, token);
       return redirectAuthError(res, "google_token_failed");
@@ -70,6 +78,22 @@ app.get("/auth/google/callback", async (req, res) => {
       return redirectAuthError(res, "google_profile_failed");
     }
     const user = await prisma.user.upsert({ where: { googleId: profile.sub }, update: { email: profile.email, name: profile.name ?? profile.email, avatarUrl: profile.picture }, create: { googleId: profile.sub, email: profile.email, name: profile.name ?? profile.email, avatarUrl: profile.picture } });
+    const existingConn = await prisma.oAuthConnection.findUnique({ where: { userId_provider: { userId: user.id, provider: OAuthProvider.GOOGLE } } });
+    let prevRefresh: string | undefined;
+    if (existingConn) {
+      try { prevRefresh = (JSON.parse(decrypt(existingConn.accessTokenEncrypted)) as { refresh_token?: string }).refresh_token; } catch { /* ignore */ }
+    }
+    const storedGoogleToken = encrypt(JSON.stringify({
+      access_token: token.access_token,
+      refresh_token: token.refresh_token ?? prevRefresh,
+      expires_at: Date.now() + (token.expires_in ?? 3600) * 1000,
+      scope: token.scope
+    }));
+    await prisma.oAuthConnection.upsert({
+      where: { userId_provider: { userId: user.id, provider: OAuthProvider.GOOGLE } },
+      update: { accessTokenEncrypted: storedGoogleToken },
+      create: { userId: user.id, provider: OAuthProvider.GOOGLE, accessTokenEncrypted: storedGoogleToken }
+    });
     if (process.env.NODE_ENV === "production") {
       const handoffCode = crypto.randomBytes(32).toString("base64url");
       const handoffHash = crypto.createHash("sha256").update(handoffCode).digest("hex");
@@ -179,7 +203,9 @@ app.delete("/api/deliveries/:id", requireUser, async (req, res, next) => {
       await prisma.campaign.deleteMany({ where: { id: delivery.campaignId, deliveries: { none: {} } } });
       if (files.length) void removeAttachmentFiles(files.map((f) => f.storageKey));
     }
-    void fetch(`${config.elasticsearchUrl}/email-deliveries/_doc/${delivery.id}`, { method: "DELETE" }).catch(() => {});
+    if (config.elasticsearchUrl) {
+      void fetch(`${config.elasticsearchUrl}/email-deliveries/_doc/${delivery.id}`, { method: "DELETE" }).catch(() => {});
+    }
     res.status(204).end();
   } catch (error) { next(error); }
 });

@@ -14,7 +14,7 @@ export const config = {
   defaultDelaySeconds: Number(process.env.DEFAULT_EMAIL_DELAY_SECONDS ?? 2),
   defaultHourlyLimit: Number(process.env.DEFAULT_MAX_EMAILS_PER_HOUR_PER_SENDER ?? 200),
   sessionSecret: required(process.env.SESSION_SECRET, "SESSION_SECRET"),
-  elasticsearchUrl: process.env.ELASTICSEARCH_URL ?? "http://localhost:9200",
+  elasticsearchUrl: process.env.ELASTICSEARCH_URL,
   google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET, callbackUrl: process.env.GOOGLE_CALLBACK_URL },
   slack: { clientId: process.env.SLACK_CLIENT_ID, clientSecret: process.env.SLACK_CLIENT_SECRET, callbackUrl: process.env.SLACK_CALLBACK_URL },
   smtp: {
