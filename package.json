@@ -1,29 +1,13 @@
 {
   "name": "reachinbox-email-scheduler",
-  "version": "1.0.0",
   "private": true,
-  "description": "Production-Grade Distributed Email Job Scheduler with BullMQ, Redis, PostgreSQL, Elasticsearch, Ethereal SMTP, Google & Slack OAuth",
-  "workspaces": [
-    "apps/api",
-    "apps/web"
-  ],
+  "version": "0.1.0",
+  "workspaces": ["apps/*"],
   "scripts": {
-    "dev": "concurrently -n \"REDIS,API,WEB\" -c \"magenta,blue,green\" \"npm run redis\" \"npm run dev:api\" \"npm run dev:web\"",
-    "redis": "bin\\redis\\redis-server.exe --port 6379",
-    "postinstall": "npm --workspace=apps/api run prisma:generate",
-    "dev:api": "npm --workspace=apps/api run dev",
-    "dev:web": "npm --workspace=apps/web run dev",
-    "build": "npm --workspace=apps/api run prisma:generate && npm run build --workspaces",
-    "build:api": "npm --workspace=apps/api run build",
-    "build:web": "npm --workspace=apps/web run build",
-    "start": "npm --workspace=apps/api run start",
-    "start:api": "npm --workspace=apps/api run start",
-    "start:web": "npm --workspace=apps/web run start",
-    "test": "npm --workspace=apps/api run test",
-    "lint": "npm run lint --workspaces"
+    "dev": "concurrently \"npm run dev --workspace @reachinbox/api\" \"npm run dev --workspace @reachinbox/web\"",
+    "build": "npm run build --workspaces",
+    "db:generate": "npm run prisma:generate --workspace @reachinbox/api",
+    "db:migrate": "npm run prisma:migrate --workspace @reachinbox/api"
   },
-  "devDependencies": {
-    "concurrently": "^10.0.5",
-    "typescript": "^5.7.3"
-  }
+  "devDependencies": { "concurrently": "^9.1.2" }
 }

@@ -4,140 +4,118 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url = env("DATABASE_URL")
 }
 
-enum CampaignStatus {
-  DRAFT
-  SCHEDULED
-  IN_PROGRESS
-  COMPLETED
-  PAUSED
-  CANCELLED
-}
-
-enum EmailStatus {
+enum DeliveryStatus {
   SCHEDULED
   PROCESSING
+  DEFERRED_BY_RATE_LIMIT
   SENT
   FAILED
-  RESCHEDULED
+}
+
+enum OAuthProvider {
+  GOOGLE
+  SLACK
 }
 
 model User {
-  id              String           @id @default(uuid())
-  googleId        String?          @unique
-  name            String
-  email           String           @unique
-  passwordHash    String?
-  avatarUrl       String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-
-  senders         Sender[]
-  campaigns       Campaign[]
-  scheduledEmails ScheduledEmail[]
-  slackConnection SlackConnection?
-
-  @@index([email])
-  @@index([googleId])
-  @@map("users")
+  id String @id @default(cuid())
+  googleId String @unique
+  email String @unique
+  name String
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  senders SenderProfile[]
+  campaigns Campaign[]
+  oauthConnections OAuthConnection[]
+  sessions Session[]
 }
-
-model Sender {
-  id              String           @id @default(uuid())
-  userId          String
-  email           String
-  displayName     String
-  hourlyLimit     Int              @default(200)
-  enabled         Boolean          @default(true)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-
-  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  campaigns       Campaign[]
-  scheduledEmails ScheduledEmail[]
-
+model SenderProfile {
+  id String @id @default(cuid())
+  userId String
+  email String
+  displayName String
+  hourlyLimit Int
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  campaigns Campaign[]
+  deliveries EmailDelivery[]
   @@unique([userId, email])
-  @@index([userId])
-  @@map("senders")
 }
-
 model Campaign {
-  id                 String           @id @default(uuid())
-  userId             String
-  senderId           String
-  subject            String
-  body               String           @db.Text
-  startTime          DateTime
-  delayBetweenEmails Int              @default(2) // in seconds
-  hourlyLimit        Int              @default(200)
-  status             CampaignStatus   @default(SCHEDULED)
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
-
-  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sender             Sender           @relation(fields: [senderId], references: [id], onDelete: Restrict)
-  scheduledEmails    ScheduledEmail[]
-
-  @@index([userId])
-  @@index([senderId])
-  @@index([status])
-  @@index([userId, status])
-  @@map("campaigns")
+  id String @id @default(cuid())
+  userId String
+  senderId String
+  subject String
+  body String
+  startsAt DateTime
+  delaySeconds Int
+  hourlyLimit Int
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  sender SenderProfile @relation(fields:[senderId], references:[id])
+  deliveries EmailDelivery[]
+  attachments Attachment[]
 }
-
-model ScheduledEmail {
-  id              String      @id @default(uuid())
-  campaignId      String
-  userId          String
-  senderId        String
-  recipient       String
-  subject         String
-  body            String      @db.Text
-  scheduledAt     DateTime
-  status          EmailStatus @default(SCHEDULED)
-  sentAt          DateTime?
-  failedAt        DateTime?
-  failureReason   String?     @db.Text
-  previewUrl      String?
-  bullJobId       String?
-  idempotencyKey  String      @unique
-  attemptCount    Int         @default(0)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-
-  campaign        Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sender          Sender      @relation(fields: [senderId], references: [id], onDelete: Restrict)
-
-  @@index([userId])
-  @@index([status])
-  @@index([scheduledAt])
-  @@index([recipient])
+model Attachment {
+  id String @id @default(cuid())
+  campaignId String
+  filename String
+  contentType String
+  sizeBytes Int
+  storageKey String
+  createdAt DateTime @default(now())
+  campaign Campaign @relation(fields:[campaignId], references:[id], onDelete:Cascade)
   @@index([campaignId])
-  @@index([senderId])
-  @@index([idempotencyKey])
-  @@index([userId, status, scheduledAt])
-  @@map("scheduled_emails")
+}
+model EmailDelivery {
+  id String @id @default(cuid())
+  campaignId String
+  senderId String
+  recipientEmail String
+  sequence Int
+  scheduledAt DateTime
+  status DeliveryStatus @default(SCHEDULED)
+  sentAt DateTime?
+  failedAt DateTime?
+  errorMessage String?
+  etherealPreviewUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  campaign Campaign @relation(fields:[campaignId], references:[id], onDelete:Cascade)
+  sender SenderProfile @relation(fields:[senderId], references:[id])
+  events DeliveryEvent[]
+  @@index([status, scheduledAt])
+  @@index([recipientEmail])
+}
+model DeliveryEvent {
+  id String @id @default(cuid())
+  deliveryId String
+  type String
+  message String?
+  createdAt DateTime @default(now())
+  delivery EmailDelivery @relation(fields:[deliveryId], references:[id], onDelete:Cascade)
+}
+model OAuthConnection {
+  id String @id @default(cuid())
+  userId String
+  provider OAuthProvider
+  workspaceId String?
+  accessTokenEncrypted String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@unique([userId, provider])
 }
 
-model SlackConnection {
-  id              String    @id @default(uuid())
-  userId          String    @unique
-  slackTeamId     String
-  teamName        String?
-  accessToken     String    @db.Text
-  channelId       String?
-  channelName     String?
-  connectedAt     DateTime  @default(now())
-  disconnectedAt  DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([slackTeamId])
-  @@map("slack_connections")
+model Session {
+  id String @id @default(cuid())
+  userId String
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([expiresAt])
 }
