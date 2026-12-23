@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import { z } from "zod";
@@ -6,6 +7,7 @@ import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { enqueueDelivery, emailQueue } from "./queue.js";
 import { createSession, destroySession, encrypt, oauthState, requireUser, type AuthenticatedRequest, verifyOauthState } from "./auth.js";
+import { consumeAuthHandoff, storeAuthHandoff } from "./rate-limit.js";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_COUNT,
@@ -68,10 +70,30 @@ app.get("/auth/google/callback", async (req, res) => {
       return redirectAuthError(res, "google_profile_failed");
     }
     const user = await prisma.user.upsert({ where: { googleId: profile.sub }, update: { email: profile.email, name: profile.name ?? profile.email, avatarUrl: profile.picture }, create: { googleId: profile.sub, email: profile.email, name: profile.name ?? profile.email, avatarUrl: profile.picture } });
+    if (process.env.NODE_ENV === "production") {
+      const handoffCode = crypto.randomBytes(32).toString("base64url");
+      const handoffHash = crypto.createHash("sha256").update(handoffCode).digest("hex");
+      await storeAuthHandoff(handoffHash, user.id);
+      return res.redirect(`${config.webOrigin}/auth/exchange?code=${encodeURIComponent(handoffCode)}`);
+    }
     await createSession(user.id, res);
     res.redirect(config.webOrigin);
   } catch (error) {
     console.error("Google OAuth callback error", error);
+    return redirectAuthError(res, "google_callback_error");
+  }
+});
+app.get("/auth/exchange", async (req, res) => {
+  try {
+    const code = typeof req.query.code === "string" ? req.query.code : "";
+    if (!code) return redirectAuthError(res, "google_state_invalid");
+    const handoffHash = crypto.createHash("sha256").update(code).digest("hex");
+    const userId = await consumeAuthHandoff(handoffHash);
+    if (!userId) return redirectAuthError(res, "google_state_invalid");
+    await createSession(userId, res);
+    return res.redirect(config.webOrigin);
+  } catch (error) {
+    console.error("Auth handoff exchange error", error);
     return redirectAuthError(res, "google_callback_error");
   }
 });

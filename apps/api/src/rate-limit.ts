@@ -25,3 +25,13 @@ export async function claimRateLimitNotification(senderId: string) {
   const key = `rate-limit-notice:${senderId}:${hourKey}`;
   return (await redis.set(key, "sent", { NX: true, EX: 3600 })) === "OK";
 }
+
+export async function storeAuthHandoff(codeHash: string, userId: string) {
+  await ready();
+  await redis.set(`auth-handoff:${codeHash}`, userId, { EX: 60 });
+}
+
+export async function consumeAuthHandoff(codeHash: string) {
+  await ready();
+  return redis.getDel(`auth-handoff:${codeHash}`);
+}

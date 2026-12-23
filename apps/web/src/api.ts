@@ -1,4 +1,5 @@
-const API_URL = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_API_URL ?? "http://localhost:4000";
+const rawEnv = (import.meta as ImportMeta & { env: { DEV?: boolean; VITE_API_URL?: string } }).env;
+const API_URL = rawEnv.VITE_API_URL !== undefined ? rawEnv.VITE_API_URL.replace(/\/+$/, "") : (rawEnv.DEV ? "http://localhost:4000" : "");
 export { API_URL };
 
 export type DeliveryStatus = "SCHEDULED" | "PROCESSING" | "DEFERRED_BY_RATE_LIMIT" | "SENT" | "FAILED";

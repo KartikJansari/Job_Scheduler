@@ -12,7 +12,7 @@ export type AuthenticatedRequest = Request & { user: { id: string; email: string
 const isProd = process.env.NODE_ENV === "production";
 const sessionCookieOptions = () => ({
   httpOnly: true,
-  sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+  sameSite: "lax" as const,
   secure: isProd,
   path: "/"
 });
